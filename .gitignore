@@ -1,0 +1,59 @@
+# Environment
+.env
+.venv
+venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Data directories
+data/
+*.pdf
+
+# JSON files (except config examples)
+*.json
+!*.json.example
+!package.json
+!tsconfig.json
+# Keep form config examples in repo
+!src/forms/configs/*.json
+
+# LinkedIn cookies (security)
+*cookies*.json
+!*cookies*.json.example
+
+# Debug and temporary files
+debug_*.py
+debug_*.html
+*_debug.log
+test_*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Playwright
+playwright-report/
+test-results/
+
+# Build
+build/
+dist/
+*.egg-info/
+

@@ -1,0 +1,107 @@
+{
+  "name": "Job Poster (Lark)",
+  "platform": "lark",
+  "url": "https://zcnvssg1jnsk.feishu.cn/share/base/form/shrcnW2QSljExfvpcik2ZwUNAEk",
+  "submit_selector": "button.base-form-container_form_submit_btn",
+  "wait_after_fill": 800,
+  "fields": [
+    {
+      "name": "Company Name",
+      "field_type": "text",
+      "source_field": "company_name",
+      "required": true
+    },
+    {
+      "name": "Logo Url",
+      "field_type": "text",
+      "source_field": "company_logo_url",
+      "required": false
+    },
+    {
+      "name": "Job Title",
+      "field_type": "text",
+      "source_field": "job_title",
+      "required": true
+    },
+    {
+      "name": "Job Location",
+      "field_type": "text",
+      "source_field": "location",
+      "required": false
+    },
+    {
+      "name": "Salary",
+      "field_type": "text",
+      "source_field": "salary",
+      "required": false
+    },
+    {
+      "name": "Job Type",
+      "field_type": "select",
+      "source_field": "job_type",
+      "options": {
+        "On-site": "On-site",
+        "Hybrid": "Hybrid",
+        "Remote": "Remote"
+      },
+      "required": false
+    },
+    {
+      "name": "Technical Skills",
+      "field_type": "text",
+      "source_field": "technical_skills",
+      "transform": "join_comma",
+      "required": false
+    },
+    {
+      "name": "Language Skill",
+      "field_type": "multi_select",
+      "source_field": "language_skills",
+      "transform": "language_list",
+      "options": {
+        "French": "French",
+        "English": "English",
+        "Chinese": "Chinese (Mandarin)",
+        "Mandarin": "Chinese (Mandarin)"
+      },
+      "required": false
+    },
+    {
+      "name": "URL",
+      "field_type": "text",
+      "source_field": "apply_url",
+      "required": false
+    },
+    {
+      "name": "Responsibility",
+      "field_type": "text",
+      "source_field": "job_responsibilities",
+      "required": false
+    },
+    {
+      "name": "Qualification",
+      "field_type": "text",
+      "source_field": "job_qualifications",
+      "required": false
+    },
+    {
+      "name": "Company description",
+      "field_type": "text",
+      "source_field": "company_description",
+      "required": false
+    },
+    {
+      "name": "Match Score",
+      "field_type": "text",
+      "source_field": "match_score",
+      "transform": "to_string",
+      "required": false
+    },
+    {
+      "name": "Match reason",
+      "field_type": "text",
+      "source_field": "match_reason",
+      "required": false
+    }
+  ]
+}

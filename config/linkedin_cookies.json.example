@@ -1,0 +1,41 @@
+[
+  {
+    "domain": ".linkedin.com",
+    "expirationDate": 1756281600,
+    "hostOnly": false,
+    "httpOnly": true,
+    "name": "li_at",
+    "path": "/",
+    "sameSite": "None",
+    "secure": true,
+    "session": false,
+    "storeId": null,
+    "value": "YOUR_LI_AT_COOKIE_VALUE_HERE"
+  },
+  {
+    "domain": ".linkedin.com",
+    "expirationDate": 1756281600,
+    "hostOnly": false,
+    "httpOnly": false,
+    "name": "liap",
+    "path": "/",
+    "sameSite": "None",
+    "secure": true,
+    "session": false,
+    "storeId": null,
+    "value": "true"
+  },
+  {
+    "domain": ".www.linkedin.com",
+    "expirationDate": 1740835200,
+    "hostOnly": false,
+    "httpOnly": false,
+    "name": "JSESSIONID",
+    "path": "/",
+    "sameSite": "None",
+    "secure": true,
+    "session": false,
+    "storeId": null,
+    "value": "YOUR_JSESSIONID_VALUE_HERE"
+  }
+]

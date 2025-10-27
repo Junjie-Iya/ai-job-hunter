@@ -1,0 +1,240 @@
+"""Flask web application"""
+import asyncio
+from pathlib import Path
+from flask import Flask, render_template, request, jsonify, send_from_directory
+from werkzeug.utils import secure_filename
+from loguru import logger
+
+from src.config import Config
+from src.resume import ResumeAnalyzer
+from src.scrapers import LinkedInScraper
+from src.utils import sanitize_filename
+
+
+def create_app():
+    """Create and configure Flask application"""
+    app = Flask(__name__)
+    app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB max file size
+    app.config['UPLOAD_FOLDER'] = Config.RESUME_DIR
+
+    # Initialize components
+    resume_analyzer = ResumeAnalyzer()
+
+    @app.route('/')
+    def index():
+        """Main dashboard page"""
+        return render_template('index.html')
+
+    @app.route('/api/upload-resume', methods=['POST'])
+    def upload_resume():
+        """Upload and analyze resume"""
+        try:
+            # Check if file is present
+            if 'resume' not in request.files:
+                return jsonify({'error': 'No file provided'}), 400
+
+            file = request.files['resume']
+
+            if file.filename == '':
+                return jsonify({'error': 'No file selected'}), 400
+
+            # Validate file type
+            if not file.filename.lower().endswith('.pdf'):
+                return jsonify({'error': 'Only PDF files are supported'}), 400
+
+            # Save file
+            filename = secure_filename(file.filename)
+            filename = sanitize_filename(filename)
+            filepath = Config.RESUME_DIR / filename
+            file.save(filepath)
+
+            logger.info(f"Resume uploaded: {filename}")
+
+            # Analyze resume
+            profile = resume_analyzer.analyze_resume(filepath, save_profile=True)
+
+            # Return profile summary
+            return jsonify({
+                'success': True,
+                'profile': profile.model_dump(),
+                'summary': resume_analyzer.get_profile_summary(profile),
+            })
+
+        except Exception as e:
+            logger.error(f"Resume upload failed: {e}")
+            return jsonify({'error': str(e)}), 500
+
+    @app.route('/api/profiles', methods=['GET'])
+    def get_profiles():
+        """Get list of all analyzed profiles"""
+        try:
+            profiles = []
+            for profile_file in Config.PROFILE_DIR.glob('*.json'):
+                try:
+                    profile = resume_analyzer.load_profile(profile_file)
+                    profiles.append({
+                        'filename': profile_file.name,
+                        'name': profile.name,
+                        'title': profile.title,
+                        'analyzed_at': profile.analyzed_at,
+                    })
+                except Exception as e:
+                    logger.warning(f"Failed to load profile {profile_file}: {e}")
+
+            # Sort by analyzed_at (most recent first)
+            profiles.sort(key=lambda p: p.get('analyzed_at', ''), reverse=True)
+
+            return jsonify({'profiles': profiles})
+
+        except Exception as e:
+            logger.error(f"Failed to get profiles: {e}")
+            return jsonify({'error': str(e)}), 500
+
+    @app.route('/api/profile/<filename>', methods=['GET'])
+    def get_profile(filename):
+        """Get specific profile by filename"""
+        try:
+            profile_path = Config.PROFILE_DIR / filename
+            if not profile_path.exists():
+                return jsonify({'error': 'Profile not found'}), 404
+
+            profile = resume_analyzer.load_profile(profile_path)
+            return jsonify({
+                'profile': profile.model_dump(),
+                'summary': resume_analyzer.get_profile_summary(profile),
+            })
+
+        except Exception as e:
+            logger.error(f"Failed to get profile: {e}")
+            return jsonify({'error': str(e)}), 500
+
+    @app.route('/api/search-jobs', methods=['POST'])
+    def search_jobs():
+        """Search and scrape jobs from LinkedIn"""
+        try:
+            data = request.json
+
+            # Extract parameters
+            job_title = data.get('job_title')
+            exp_levels = data.get('exp_levels', [])  # Changed to list
+            posted_in = data.get('posted_in', 'week')
+            max_jobs = int(data.get('max_jobs', 10))
+            location = data.get('location')
+            profile_filename = data.get('profile_filename')
+
+            if not job_title:
+                return jsonify({'error': 'Job title is required'}), 400
+
+            logger.info(f"Starting job search: {job_title}, exp_levels: {exp_levels}")
+
+            # Load profile for matching (if provided)
+            profile = None
+            profile_dict = None
+            if profile_filename:
+                profile_path = Config.PROFILE_DIR / profile_filename
+                if profile_path.exists():
+                    profile = resume_analyzer.load_profile(profile_path)
+                    # Convert to dict for scraper
+                    profile_dict = profile.model_dump()
+
+            # Initialize form filler if enabled
+            form_filler = None
+            if Config.ENABLE_FORM_FILL and Config.FORM_CONFIG_PATH:
+                from src.forms import LarkFormFiller
+                from pathlib import Path
+
+                config_path = Path(Config.FORM_CONFIG_PATH)
+                if config_path.exists():
+                    logger.info(f"Form filling enabled: {config_path}")
+                else:
+                    logger.warning(f"Form config not found: {config_path}")
+
+            # Run async scraping in sync context (with optional matching)
+            async def scrape():
+                # Create form filler instance if enabled
+                filler = None
+                if Config.ENABLE_FORM_FILL and Config.FORM_CONFIG_PATH:
+                    from src.forms import LarkFormFiller
+                    from pathlib import Path
+
+                    config_path = Path(Config.FORM_CONFIG_PATH)
+                    if config_path.exists():
+                        filler = LarkFormFiller.from_config_file(str(config_path))
+                        # Reuse the same browser as scraper by passing page
+                        # Note: We'll need to pass the page after scraper starts
+
+                async with LinkedInScraper(headless=Config.LINKEDIN_HEADLESS) as scraper:
+                    # Set up form filler to use scraper's page if enabled
+                    if filler:
+                        filler.page = scraper.page
+
+                    return await scraper.scrape_jobs(
+                        job_title=job_title,
+                        exp_levels=exp_levels,
+                        posted_in=posted_in,
+                        max_jobs=max_jobs,
+                        location=location,
+                        save_results=True,
+                        candidate_profile=profile_dict,
+                        form_filler=filler,  # Pass form filler
+                    )
+
+            jobs = asyncio.run(scrape())
+
+            # Sort by match score if profile was provided
+            if profile_dict:
+                jobs.sort(key=lambda j: j.match_score or 0, reverse=True)
+                logger.info(f"Jobs sorted by match score. Best match: {jobs[0].match_score}/5" if jobs else "No jobs found")
+
+            # Return results
+            return jsonify({
+                'success': True,
+                'jobs': [job.model_dump() for job in jobs],
+                'count': len(jobs),
+            })
+
+        except Exception as e:
+            logger.error(f"Job search failed: {e}")
+            return jsonify({'error': str(e)}), 500
+
+    @app.route('/api/jobs', methods=['GET'])
+    def get_jobs():
+        """Get list of all scraped job files"""
+        try:
+            job_files = []
+            for job_file in Config.JOBS_DIR.glob('*.json'):
+                job_files.append({
+                    'filename': job_file.name,
+                    'modified_at': job_file.stat().st_mtime,
+                })
+
+            # Sort by modification time (most recent first)
+            job_files.sort(key=lambda f: f['modified_at'], reverse=True)
+
+            return jsonify({'job_files': job_files})
+
+        except Exception as e:
+            logger.error(f"Failed to get jobs: {e}")
+            return jsonify({'error': str(e)}), 500
+
+    @app.route('/api/health', methods=['GET'])
+    def health():
+        """Health check endpoint"""
+        return jsonify({'status': 'healthy'})
+
+    return app
+
+
+def run_app():
+    """Run the Flask application"""
+    app = create_app()
+    logger.info(f"Starting web server on {Config.WEB_HOST}:{Config.WEB_PORT}")
+    app.run(
+        host=Config.WEB_HOST,
+        port=Config.WEB_PORT,
+        debug=Config.DEBUG,
+    )
+
+
+if __name__ == '__main__':
+    run_app()

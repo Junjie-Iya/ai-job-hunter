@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent Job Hunt</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>AI Agent Job Hunt</h1>
+            <p>AI-powered resume analysis and job matching</p>
+        </header>
+
+        <!-- Resume Upload Section -->
+        <section class="card">
+            <h2>1. Upload Resume</h2>
+            <div class="upload-area">
+                <input type="file" id="resumeFile" accept=".pdf" style="display: none;">
+                <button onclick="document.getElementById('resumeFile').click()" class="btn btn-primary">
+                    Choose PDF Resume
+                </button>
+                <button onclick="uploadResume()" class="btn btn-success">
+                    Analyze Resume
+                </button>
+            </div>
+            <div id="uploadStatus" class="status"></div>
+            <div id="profileSummary" class="profile-summary"></div>
+        </section>
+
+        <!-- Saved Profiles Section -->
+        <section class="card">
+            <h2>2. Saved Profiles</h2>
+            <button onclick="loadProfiles()" class="btn btn-secondary">Refresh Profiles</button>
+            <div id="profilesList" class="profiles-list"></div>
+        </section>
+
+        <!-- Job Search Section -->
+        <section class="card">
+            <h2>3. Search Jobs</h2>
+            <div class="form-group">
+                <label>Job Title:</label>
+                <input type="text" id="jobTitle" placeholder="e.g., Software Engineer" class="input">
+            </div>
+            <div class="form-group">
+                <label>Experience Level (select multiple):</label>
+                <div class="checkbox-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="expLevel" value="internship"> Internship
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="expLevel" value="entry"> Entry Level
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="expLevel" value="associate"> Associate
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="expLevel" value="mid-senior"> Mid-Senior Level
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="expLevel" value="director"> Director
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" name="expLevel" value="executive"> Executive
+                    </label>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Posted In:</label>
+                <select id="postedIn" class="input">
+                    <option value="24h">Last 24 Hours</option>
+                    <option value="week" selected>Last Week</option>
+                    <option value="month">Last Month</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Max Jobs:</label>
+                <input type="number" id="maxJobs" value="10" min="1" max="50" class="input">
+            </div>
+            <div class="form-group">
+                <label>Location (optional):</label>
+                <input type="text" id="location" placeholder="e.g., Paris, France" class="input">
+            </div>
+            <div class="form-group">
+                <label>Use Profile for Matching:</label>
+                <select id="profileSelect" class="input">
+                    <option value="">No Profile</option>
+                </select>
+            </div>
+            <button onclick="searchJobs()" class="btn btn-primary btn-large">Search Jobs</button>
+            <div id="searchStatus" class="status"></div>
+        </section>
+
+        <!-- Job Results Section -->
+        <section class="card">
+            <h2>4. Job Results</h2>
+            <div id="jobResults" class="job-results"></div>
+        </section>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
