@@ -5,6 +5,9 @@ from typing import Any, Dict
 from datetime import datetime
 from loguru import logger
 
+# Import screenshot functions
+from .screenshot import take_job_card_screenshot, take_job_card_screenshot_async
+
 
 def save_json(data: Dict[str, Any], filepath: Path) -> None:
     """Save data to JSON file
@@ -64,3 +67,13 @@ def sanitize_filename(filename: str) -> str:
     for char in invalid_chars:
         filename = filename.replace(char, '_')
     return filename
+
+
+__all__ = [
+    'save_json',
+    'load_json',
+    'generate_timestamp',
+    'sanitize_filename',
+    'take_job_card_screenshot',
+    'take_job_card_screenshot_async'
+]

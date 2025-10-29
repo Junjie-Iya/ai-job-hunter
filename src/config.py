@@ -27,6 +27,10 @@ class Config:
     FORM_CONFIG_PATH: Optional[str] = os.getenv("FORM_CONFIG_PATH", "")  # Path to form config JSON
     AUTO_SUBMIT_FORM: bool = os.getenv("AUTO_SUBMIT_FORM", "false").lower() == "true"  # Auto submit form after filling
 
+    # Screenshot Configuration
+    AUTO_SAVE_SCREENSHOTS: bool = os.getenv("AUTO_SAVE_SCREENSHOTS", "true").lower() == "true"  # Auto-save job card screenshots
+    SCREENSHOT_LANGUAGE: str = os.getenv("SCREENSHOT_LANGUAGE", "en")  # Language for screenshots: en or zh
+
     # Application Settings
     DEBUG: bool = os.getenv("DEBUG", "false").lower() == "true"
     LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")

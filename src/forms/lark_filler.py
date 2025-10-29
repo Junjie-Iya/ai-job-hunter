@@ -79,7 +79,7 @@ class LarkFormFiller(FormFiller):
                 success = await self.fill_field(field, value)
                 if success:
                     filled_count += 1
-                    logger.debug(f"Filled field: {field.name} = {value}")
+                    # logger.debug(f"Filled field: {field.name} = {value}")
                 else:
                     logger.warning(f"Failed to fill field: {field.name}")
 
@@ -167,7 +167,7 @@ class LarkFormFiller(FormFiller):
         for i, xpath in enumerate(strategies, 1):
             field_card = await self.page.query_selector(xpath)
             if field_card:
-                logger.debug(f"Found field '{field_name}' using strategy {i}")
+                # logger.debug(f"Found field '{field_name}' using strategy {i}")
                 return field_card
 
         logger.warning(f"Field '{field_name}' not found with any strategy")

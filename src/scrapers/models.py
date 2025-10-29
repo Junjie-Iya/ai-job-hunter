@@ -26,12 +26,21 @@ class JobPosting(BaseModel):
 
     # Descriptions
     job_responsibilities: Optional[str] = Field(None, description="Brief job responsibilities")
+    job_responsibilities_zh: Optional[str] = Field(None, description="Brief job responsibilities in Chinese")
     job_qualifications: Optional[str] = Field(None, description="Brief qualifications required")
+    job_qualifications_zh: Optional[str] = Field(None, description="Brief qualifications required in Chinese")
     company_description: Optional[str] = Field(None, description="Brief company description")
+    company_description_zh: Optional[str] = Field(None, description="Brief company description in Chinese")
 
     # Matching (filled by matching module)
     match_score: Optional[float] = Field(None, ge=0, le=5, description="Match score 0-5")
     match_reason: Optional[str] = Field(None, description="One-line match reasoning")
+    match_reason_zh: Optional[str] = Field(None, description="One-line match reasoning in Chinese")
+
+    # Recommendation (based on salary, location, company, industry)
+    recommendation_score: Optional[float] = Field(None, ge=0, le=5, description="Recommendation score 0-5")
+    recommendation_reason: Optional[str] = Field(None, description="Key points for recommendation")
+    recommendation_reason_zh: Optional[str] = Field(None, description="Key points for recommendation in Chinese")
 
     # Metadata
     source: str = Field(default="linkedin", description="Job source platform")
@@ -55,9 +64,16 @@ class JobPosting(BaseModel):
                 ],
                 "apply_url": "https://linkedin.com/jobs/view/123456",
                 "job_responsibilities": "Lead backend development team...",
+                "job_responsibilities_zh": "领导后端开发团队...",
                 "job_qualifications": "5+ years experience with Python...",
+                "job_qualifications_zh": "5年以上Python开发经验...",
                 "company_description": "Leading tech company in AI...",
+                "company_description_zh": "人工智能领域的领先科技公司...",
                 "match_score": 4.5,
-                "match_reason": "Strong Python background aligns with requirements"
+                "match_reason": "Strong Python background aligns with requirements",
+                "match_reason_zh": "丰富的Python背景符合岗位要求",
+                "recommendation_score": 4.2,
+                "recommendation_reason": "• Competitive salary range\n• Prime location in Paris\n• Growing AI industry",
+                "recommendation_reason_zh": "• 薪资具有竞争力\n• 巴黎优质地段\n• AI行业发展迅速"
             }
         }

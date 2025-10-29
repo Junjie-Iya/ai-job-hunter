@@ -79,15 +79,33 @@
       "required": false
     },
     {
+      "name": "Responsibility_zh",
+      "field_type": "text",
+      "source_field": "job_responsibilities_zh",
+      "required": false
+    },
+    {
       "name": "Qualification",
       "field_type": "text",
       "source_field": "job_qualifications",
       "required": false
     },
     {
+      "name": "Qualification_zh",
+      "field_type": "text",
+      "source_field": "job_qualifications_zh",
+      "required": false
+    },
+    {
       "name": "Company description",
       "field_type": "text",
       "source_field": "company_description",
+      "required": false
+    },
+    {
+      "name": "Company description_zh",
+      "field_type": "text",
+      "source_field": "company_description_zh",
       "required": false
     },
     {
@@ -101,6 +119,12 @@
       "name": "Match reason",
       "field_type": "text",
       "source_field": "match_reason",
+      "required": false
+    },
+    {
+      "name": "Match reason_zh",
+      "field_type": "text",
+      "source_field": "match_reason_zh",
       "required": false
     }
   ]

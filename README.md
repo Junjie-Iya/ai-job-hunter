@@ -29,6 +29,8 @@ An intelligent job hunting assistant powered by AI that automates resume analysi
 - Resume profile summary
 - Automatic form submission (optional)
 
+![project_overview](project_overview.png)
+
 ---
 
 ## 📦 Installation
@@ -150,32 +152,50 @@ Then open your browser to `http://localhost:5555`
 
 ### CLI Usage
 
-#### Using the CLI Tool (Recommended)
+#### Quick Start
 
 ```bash
-# Scrape jobs
-python cli.py scrape "Software Engineer" --max-jobs 10
-
-# Scrape with smart matching
-python cli.py scrape "Backend Developer" --with-profile resume.pdf --max-jobs 20
-
-# Analyze resume
+# 1. Analyze resume
 python cli.py analyze resume.pdf
 
-# Show browser for debugging
-python cli.py scrape "Data Scientist" --show-browser
-
-# Enable form auto-fill
-python cli.py scrape "Full Stack Developer" --enable-form-fill --with-profile resume.pdf
-
-# Save to custom file
-python cli.py scrape "DevOps Engineer" --max-jobs 30 -o my_jobs.json
+# 2. Scrape jobs with matching
+python cli.py scrape "Software Engineer" \
+  --with-profile data/profiles/john_doe.json \
+  --location "Paris, France" \
+  --max-jobs 20
 
 # See all options
-python cli.py --help
+python cli.py scrape --help
 ```
 
-See [CLI_GUIDE.md](CLI_GUIDE.md) for complete CLI documentation.
+#### All Options
+
+| Option | Description | Example |
+|--------|-------------|---------|
+| `--with-profile` | Resume PDF or JSON for matching | `resume.pdf` or `data/profiles/john_doe.json` |
+| `--location` | Location filter | `"Paris, France"` |
+| `--exp-levels` | Experience levels (comma-separated) | `entry,mid-senior` |
+| `--posted-in` | Posted time filter | `24h`, `week`, `month` |
+| `--max-jobs` | Maximum jobs to scrape | `50` |
+| `--enable-form-fill` | Enable form auto-fill | (requires `.env` config) |
+| `--show-browser` | Show browser window | (for debugging) |
+| `--output` | Save to JSON file | `-o jobs.json` |
+
+#### Configuration via `.env`
+
+```bash
+# Auto-save job card screenshots
+AUTO_SAVE_SCREENSHOTS=true
+SCREENSHOT_LANGUAGE=zh  # or 'en'
+
+# Form auto-fill
+ENABLE_FORM_FILL=true
+FORM_CONFIG_PATH=./src/forms/configs/lark_job_poster.json
+
+# Note: Screenshots require web server running
+# Terminal 1: python -m src.web.app
+# Terminal 2: python cli.py scrape ...
+```
 
 #### Python API
 

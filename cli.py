@@ -212,21 +212,33 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Scrape jobs
-  python cli.py scrape "Software Engineer" --max-jobs 10
-  python cli.py scrape "Backend Developer" --location "San Francisco" --exp-levels mid-senior
-
-  # Scrape with matching
-  python cli.py scrape "Full Stack Developer" --with-profile resume.pdf --max-jobs 20
-
-  # Analyze resume
+  # Analyze resume first
   python cli.py analyze resume.pdf
 
-  # Match existing jobs to resume
-  python cli.py match resume.pdf data/jobs/software_engineer_2024-10-27.json
+  # Scrape jobs (basic)
+  python cli.py scrape "Software Engineer" --max-jobs 10 --location "Paris, France"
 
-  # Enable form auto-fill
+  # Scrape with resume matching
+  python cli.py scrape "Backend Developer" --with-profile data/profiles/john_doe.json --max-jobs 20
+
+  # Scrape with all options
+  python cli.py scrape "Full Stack Developer" \\
+    --with-profile resume.pdf \\
+    --location "San Francisco" \\
+    --exp-levels entry,mid-senior \\
+    --posted-in 24h \\
+    --max-jobs 50 \\
+    --output jobs.json
+
+  # Enable form auto-fill (requires .env config)
   python cli.py scrape "Data Scientist" --enable-form-fill --show-browser
+
+  # Match existing jobs to resume
+  python cli.py match resume.pdf data/jobs/software_engineer_*.json
+
+Note:
+  - Auto-screenshot: Controlled via .env (AUTO_SAVE_SCREENSHOTS=true)
+  - Screenshots require web server running: python -m src.web.app
         """
     )
 

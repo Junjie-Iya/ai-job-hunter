@@ -10,6 +10,7 @@ from loguru import logger
 from src.config import Config
 from src.llm import get_llm_provider
 from src.utils import save_json, generate_timestamp
+from src.utils.screenshot import take_job_card_screenshot_async
 from .models import JobPosting
 from .bbox_utils import BBoxVisualizer
 from .html_cleaner import clean_linkedin_job_html
@@ -315,16 +316,96 @@ class LinkedInScraper:
             current_url = self.page.url
             job_id = current_url.split('/view/')[-1].split('?')[0] if '/view/' in current_url else None
 
+            # Try to extract real apply URL for external applications
+            external_apply_url = await self._extract_external_apply_url()
+
             logger.info(f"Extracted HTML for job {job_id}")
+            if external_apply_url:
+                logger.info(f"Found external apply URL: {external_apply_url}")
 
             return {
                 "html_content": details_html,
                 "job_id": job_id,
-                "apply_url": current_url,  # Fallback, LLM will extract actual apply URL
+                "apply_url": external_apply_url or current_url,  # Use external URL if found, otherwise fallback
             }
 
         except Exception as e:
             logger.error(f"Failed to extract job details: {e}")
+            return None
+
+    async def _extract_external_apply_url(self) -> Optional[str]:
+        """Extract external apply URL by clicking the apply button.
+
+        For Easy Apply jobs, returns None.
+        For external apply jobs, clicks button to open new tab, captures URL from new tab, and closes it.
+
+        Returns:
+            External apply URL if available, None otherwise
+        """
+        try:
+            # Find apply button
+            apply_btn = await self.page.query_selector('button.jobs-apply-button')
+            if not apply_btn:
+                logger.debug("No apply button found")
+                return None
+
+            # Check aria-label to determine type
+            aria_label = await apply_btn.get_attribute('aria-label') or ''
+            logger.debug(f"Apply button aria-label: {aria_label}")
+
+            # If Easy Apply, don't click
+            if 'easy apply' in aria_label.lower():
+                logger.debug("Easy Apply detected, skipping URL extraction")
+                return None
+
+            # If external apply, click and capture URL from new tab
+            if 'on company website' in aria_label.lower() or 'apply to' in aria_label.lower():
+                logger.info("External apply detected, clicking to get URL from new tab...")
+
+                try:
+                    # Listen for new page (tab) opening
+                    async with self.page.context.expect_page(timeout=10000) as new_page_info:
+                        await apply_btn.click()
+
+                    # Get the new page
+                    new_page = await new_page_info.value
+
+                    # Wait a bit for the page to start loading
+                    await new_page.wait_for_load_state('domcontentloaded', timeout=8000)
+
+                    # Get the external URL
+                    external_url = new_page.url
+                    logger.info(f"Captured external apply URL from new tab: {external_url}")
+
+                    # Close the new tab
+                    await new_page.close()
+                    logger.debug("Closed external apply tab")
+
+                    # Wait a moment to ensure LinkedIn tab is still active
+                    await self.page.wait_for_timeout(500)
+
+                    return external_url
+
+                except Exception as tab_error:
+                    logger.warning(f"Failed to capture URL from new tab: {tab_error}")
+                    # Try to close any new tabs that might have opened
+                    try:
+                        context_pages = self.page.context.pages
+                        if len(context_pages) > 1:
+                            # Close all pages except the original LinkedIn page
+                            for p in context_pages:
+                                if p != self.page:
+                                    await p.close()
+                                    logger.debug("Closed stray tab")
+                    except Exception as cleanup_error:
+                        logger.debug(f"Error during tab cleanup: {cleanup_error}")
+                    return None
+
+            logger.debug("Apply button found but type not recognized")
+            return None
+
+        except Exception as e:
+            logger.warning(f"Failed to extract external apply URL: {e}")
             return None
 
     async def analyze_job_with_llm(
@@ -346,6 +427,16 @@ class LinkedInScraper:
         # Clean HTML to reduce token usage
         cleaned_text = clean_linkedin_job_html(html_content)
 
+        # If we have a Playwright-captured apply URL, inject it into the cleaned text
+        # This takes precedence over anything the HTML cleaner found
+        playwright_apply_url = raw_details.get("apply_url")
+        if playwright_apply_url and playwright_apply_url != raw_details.get("job_id", ""):
+            # Check if it's a LinkedIn URL (Easy Apply) or external URL
+            if "linkedin.com" not in playwright_apply_url:
+                # External URL captured by clicking the button
+                cleaned_text = f"Apply URL (External): {playwright_apply_url}\n\n{cleaned_text}"
+                logger.debug(f"Injected Playwright-captured external URL into cleaned text: {playwright_apply_url}")
+
         # Build JSON schema based on whether we have a candidate profile
         if candidate_profile:
             json_schema = """{
@@ -358,20 +449,36 @@ class LinkedInScraper:
   "salary": "salary information (e.g., '$100k-$150k', '€60k/year') or 'unknown' if not mentioned",
   "technical_skills": ["skill1", "skill2"],
   "language_skills": [{"language": "English", "level": "Professional"}],
-  "job_responsibilities": "brief 2-3 sentence summary",
-  "job_qualifications": "brief 2-3 sentence summary",
-  "company_description": "brief 1-2 sentence summary or null",
+  "job_responsibilities": "brief 2-3 sentence summary in English",
+  "job_responsibilities_zh": "简短的2-3句话总结（中文）",
+  "job_qualifications": "brief 2-3 sentence summary in English",
+  "job_qualifications_zh": "简短的2-3句话总结（中文）",
+  "company_description": "brief 1-2 sentence summary in English or null",
+  "company_description_zh": "简短的1-2句话总结（中文）或null",
   "apply_url": "external apply URL if available, or 'Easy Apply' if LinkedIn Easy Apply, or null",
   "match_score": 3.5,
-  "match_reason": "Brief explanation of match score"
+  "match_reason": "Brief explanation of match score in English",
+  "match_reason_zh": "简短的匹配分数说明（中文）",
+  "recommendation_score": 4.0,
+  "recommendation_reason": "• Competitive salary • Good location • Stable industry",
+  "recommendation_reason_zh": "• 薪资具有竞争力 • 地理位置佳 • 行业稳定"
 }
 
-Scoring guidelines:
+Match scoring guidelines (based on candidate profile):
 - 0.0-1.0: Poor match (major skill gaps, wrong level)
 - 1.5-2.5: Below average (some skills match but significant gaps)
 - 3.0-3.5: Average match (decent skill overlap, acceptable level)
 - 4.0-4.5: Good match (strong skill alignment, right level)
-- 5.0: Excellent match (exceptional alignment across all dimensions)"""
+- 5.0: Excellent match (exceptional alignment across all dimensions)
+
+Recommendation scoring guidelines (based on job market factors):
+- Evaluate salary competitiveness, location desirability, company size/reputation, industry outlook
+- 0.0-1.0: Not recommended (low salary, bad location, declining industry)
+- 1.5-2.5: Below average opportunity (some concerns)
+- 3.0-3.5: Decent opportunity (acceptable on most factors)
+- 4.0-4.5: Good opportunity (strong compensation/location/company)
+- 5.0: Excellent opportunity (top-tier in all aspects)
+- Use bullet points (•) for recommendation_reason, 2-4 key points"""
         else:
             json_schema = """{
   "company_name": "company name",
@@ -383,11 +490,26 @@ Scoring guidelines:
   "salary": "salary information (e.g., '$100k-$150k', '€60k/year') or 'unknown' if not mentioned",
   "technical_skills": ["skill1", "skill2"],
   "language_skills": [{"language": "English", "level": "Professional"}],
-  "job_responsibilities": "brief 2-3 sentence summary",
-  "job_qualifications": "brief 2-3 sentence summary",
-  "company_description": "brief 1-2 sentence summary or null",
-  "apply_url": "external apply URL if available, or 'Easy Apply' if LinkedIn Easy Apply, or null"
-}"""
+  "job_responsibilities": "brief 2-3 sentence summary in English",
+  "job_responsibilities_zh": "简短的2-3句话总结（中文）",
+  "job_qualifications": "brief 2-3 sentence summary in English",
+  "job_qualifications_zh": "简短的2-3句话总结（中文）",
+  "company_description": "brief 1-2 sentence summary in English or null",
+  "company_description_zh": "简短的1-2句话总结（中文）或null",
+  "apply_url": "external apply URL if available, or 'Easy Apply' if LinkedIn Easy Apply, or null",
+  "recommendation_score": 4.0,
+  "recommendation_reason": "• Competitive salary • Good location • Stable industry",
+  "recommendation_reason_zh": "• 薪资具有竞争力 • 地理位置佳 • 行业稳定"
+}
+
+Recommendation scoring guidelines (based on job market factors):
+- Evaluate salary competitiveness, location desirability, company size/reputation, industry outlook
+- 0.0-1.0: Not recommended (low salary, bad location, declining industry)
+- 1.5-2.5: Below average opportunity (some concerns)
+- 3.0-3.5: Decent opportunity (acceptable on most factors)
+- 4.0-4.5: Good opportunity (strong compensation/location/company)
+- 5.0: Excellent opportunity (top-tier in all aspects)
+- Use bullet points (•) for recommendation_reason, 2-4 key points"""
 
         system_message = f"""You are an expert job posting analyzer. Extract information from the LinkedIn job text and return valid JSON.
 
@@ -429,12 +551,14 @@ Important notes:
         user_message = "\n".join(user_message_parts)
 
         try:
+            logger.debug(f"user_message: {user_message}")
             response = self.llm.simple_chat(
                 user_message=user_message,
                 system_message=system_message,
                 temperature=0.2,
                 json_mode=True,
             )
+            logger.debug(f"response: {response}")
 
             # Parse JSON
             job_data = json.loads(response)
@@ -456,6 +580,7 @@ Important notes:
             if not candidate_profile:
                 job_data["match_score"] = 0.0
                 job_data["match_reason"] = ""
+                job_data["match_reason_zh"] = ""
 
             job_posting = JobPosting(**job_data)
 
@@ -484,6 +609,7 @@ Important notes:
         save_results: bool = True,
         candidate_profile: Optional[Dict] = None,
         form_filler: Optional[Any] = None,
+        job_callback: Optional[Any] = None,
     ) -> List[JobPosting]:
         """Main function to scrape jobs from LinkedIn
 
@@ -496,6 +622,7 @@ Important notes:
             save_results: Whether to save results to JSON
             candidate_profile: Optional candidate profile dict for job matching
             form_filler: Optional FormFiller instance to auto-fill forms
+            job_callback: Optional callback function called after each job is processed
 
         Returns:
             List of job postings (with match scores if profile provided)
@@ -538,6 +665,13 @@ Important notes:
                         else:
                             logger.info(f"Scraped job {len(jobs)}/{max_jobs}: {job_posting.job_title}")
 
+                        # Call callback if provided (for streaming to frontend)
+                        if job_callback:
+                            try:
+                                job_callback(job_posting)
+                            except Exception as e:
+                                logger.error(f"Job callback failed: {e}")
+
                         # Auto-fill form if form_filler provided
                         if form_filler:
                             try:
@@ -548,6 +682,37 @@ Important notes:
                                     logger.info(f"Form filled for job: {job_posting.job_title}")
                             except Exception as e:
                                 logger.error(f"Form filling failed for {job_posting.job_title}: {e}")
+
+                        # Auto-save screenshot if enabled
+                        if Config.AUTO_SAVE_SCREENSHOTS:
+                            try:
+                                # Sanitize function for filenames
+                                def sanitize(s):
+                                    return ''.join(c if c.isalnum() else '_' for c in s).lower()
+
+                                # Build directory path: data/img_{location}_{job_title}/
+                                location_str = sanitize(location) if location else 'unknown_location'
+                                job_title_str = sanitize(job_title)
+                                dir_name = f"img_{location_str}_{job_title_str}"
+                                screenshot_dir = Config.DATA_DIR / dir_name
+
+                                # Build filename: {recommendation_score}_{company_name}_{job_title}.jpg
+                                rec_score = job_posting.recommendation_score or 0.0
+                                company_str = sanitize(job_posting.company_name)
+                                job_str = sanitize(job_posting.job_title)
+                                screenshot_filename = f"{rec_score:.1f}_{company_str}_{job_str}.jpg"
+
+                                # Save screenshot using Playwright (async)
+                                screenshot_path = screenshot_dir / screenshot_filename
+                                await take_job_card_screenshot_async(
+                                    job_posting.model_dump(),
+                                    language=Config.SCREENSHOT_LANGUAGE,
+                                    show_match_score=True,
+                                    save_path=str(screenshot_path),
+                                    web_port=Config.WEB_PORT
+                                )
+                            except Exception as e:
+                                logger.error(f"Screenshot save failed for {job_posting.job_title}: {e}")
 
                 job_index += 1
                 await self.page.wait_for_timeout(1000)
